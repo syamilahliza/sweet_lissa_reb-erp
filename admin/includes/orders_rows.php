@@ -3,7 +3,7 @@
 ?>
         <?php foreach ($orders as $o): ?>
             <tr>
-                <td><a href="order_detail.php?id=<?= urlencode($o['id_order']) ?>"><?= h($o['id_order']) ?></a></td>
+                <td><?= h($o['id_order']) ?><br><a href="order_detail.php?id=<?= urlencode($o['id_order']) ?>">Lihat Detail</a></td>
                 <td><?= h($o['nama_customer']) ?></td>
                 <td><?= h($o['no_telp']) ?></td>
                 <td><?= h(format_tanggal($o['tgl_order'])) ?></td>
@@ -12,11 +12,7 @@
                 <td>
                     <?= h($o['metode_pembayaran']) ?><?= $o['waktu_bayar'] ? ' <small class="text-muted">(' . h($o['waktu_bayar']) . ')</small>' : '' ?><br>
                     <?= pay_badge($o['status_pembayaran']) ?>
-                    <?php
-                    // Verifikasi pembayaran: klaim QRIS, atau pembayaran saat serah terima (QRIS/tunai)
-                    $bisa_lunas = $o['status_order'] !== 'Dibatalkan' && $o['status_pembayaran'] !== 'Lunas'
-                        && ($o['status_pembayaran'] === 'Menunggu Verifikasi' || in_array($o['status_order'], ['Diproses', 'Siap', 'Selesai'], true));
-                    ?>
+                    <?php $bisa_lunas = admin_can_mark_paid($o); ?>
                     <?php if ($bisa_lunas): ?>
                         <form method="POST" class="inline" onsubmit="return confirm('Pastikan pembayaran benar-benar sudah masuk (mutasi rekening atau uang tunai diterima). Tandai Lunas?');">
                             <input type="hidden" name="action" value="tandai_lunas">
@@ -31,41 +27,7 @@
                     </span>
                 </td>
                 <td class="actions">
-                    <?php if ($o['status_order'] === 'Menunggu Konfirmasi'): ?>
-                        <?php $perlu_lunas = $o['metode_pembayaran'] === 'Qris' && ($o['waktu_bayar'] ?? '') === 'Sekarang' && $o['status_pembayaran'] !== 'Lunas'; ?>
-                        <?php if ($perlu_lunas): ?>
-                        <span class="text-muted">Menunggu pembayaran</span>
-                        <?php else: ?>
-                        <form method="POST" class="inline">
-                            <input type="hidden" name="action" value="update_status">
-                            <input type="hidden" name="id_order" value="<?= h($o['id_order']) ?>">
-                            <input type="hidden" name="status_baru" value="Diproses">
-                            <button type="submit" class="btn-small btn-confirm">Konfirmasi</button>
-                        </form>
-                        <?php endif; ?>
-                        <form method="POST" class="inline" onsubmit="return confirm('Batalkan pesanan ini?');">
-                            <input type="hidden" name="action" value="update_status">
-                            <input type="hidden" name="id_order" value="<?= h($o['id_order']) ?>">
-                            <input type="hidden" name="status_baru" value="Dibatalkan">
-                            <button type="submit" class="btn-small btn-danger">Batalkan</button>
-                        </form>
-                    <?php elseif ($o['status_order'] === 'Diproses'): ?>
-                        <form method="POST" class="inline">
-                            <input type="hidden" name="action" value="update_status">
-                            <input type="hidden" name="id_order" value="<?= h($o['id_order']) ?>">
-                            <input type="hidden" name="status_baru" value="Siap">
-                            <button type="submit" class="btn-small btn-confirm">Tandai Siap</button>
-                        </form>
-                    <?php elseif ($o['status_order'] === 'Siap'): ?>
-                        <form method="POST" class="inline">
-                            <input type="hidden" name="action" value="update_status">
-                            <input type="hidden" name="id_order" value="<?= h($o['id_order']) ?>">
-                            <input type="hidden" name="status_baru" value="Selesai">
-                            <button type="submit" class="btn-small btn-confirm">Tandai Selesai</button>
-                        </form>
-                    <?php else: ?>
-                        <span class="text-muted">-</span>
-                    <?php endif; ?>
+                    <?php $order_actions_url = 'orders.php' . (!empty($filter_status) ? '?status=' . urlencode($filter_status) : ''); require __DIR__ . '/order_actions.php'; ?>
                 </td>
             </tr>
         <?php endforeach; ?>

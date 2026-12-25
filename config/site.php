@@ -8,7 +8,7 @@ define('SITE_NAME', 'Sweet Lissa');
 define('SITE_TAGLINE', 'Homemade Soft Baked Cookies');
 
 // TODO: ganti dengan nomor WhatsApp asli Sweet Lissa (format: 62xxxxxxxxxxx, tanpa + atau 0 di depan)
-define('WHATSAPP_NUMBER', '628123456789');
+define('WHATSAPP_NUMBER', '6285892375097');
 define('WHATSAPP_DEFAULT_MESSAGE', 'Halo Sweet Lissa, saya mau tanya-tanya soal cookies ');
 
 function whatsapp_link(string $message = ''): string

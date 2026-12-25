@@ -28,11 +28,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     if (!$order) {
         $error = 'Pesanan tidak ditemukan.';
     } elseif (!isset($alur_valid[$order['status_order']]) || !in_array($status_baru, $alur_valid[$order['status_order']], true)) {
-        $error = 'Perubahan status tidak valid untuk pesanan ini.';
+        $error = 'Status pesanan sudah berubah. Periksa status terbaru sebelum melanjutkan.';
     } elseif ($status_baru === 'Diproses'
               && $order['metode_pembayaran'] === 'Qris' && ($order['waktu_bayar'] ?? '') === 'Sekarang'
               && $order['status_pembayaran'] !== 'Lunas') {
-        $error = 'Pembayaran QRIS belum diverifikasi. Tandai Lunas dulu setelah memastikan dana masuk, baru konfirmasi pesanan.';
+        $error = 'Verifikasi pembayaran QRIS sebelum mengonfirmasi pesanan.';
     } else {
         // Kuota TIDAK diubah di sini: kuota sudah ter-reserve saat customer membuat order,
         // dan otomatis dilepas jika order berstatus Dibatalkan.
@@ -46,7 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
             $stmt->execute([$status_baru, $id_order]);
             $success = "Status pesanan {$id_order} berhasil diubah menjadi \"{$status_baru}\".";
         } catch (Exception $e) {
-            $error = 'Gagal memperbarui status pesanan.';
+            error_log('Sweet Lissa order update: ' . $e->getMessage());
+            $error = 'Status pesanan belum berubah karena gangguan sistem.';
         }
     }
 }
@@ -55,12 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
 // setelah admin memastikan dana benar-benar masuk. Customer tidak bisa mengubahnya sendiri.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tandai_lunas') {
     $id_order = $_POST['id_order'] ?? '';
-    $stmt = $pdo->prepare("UPDATE orders SET status_pembayaran = 'Lunas' WHERE id_order = ? AND status_order != 'Dibatalkan'");
-    $stmt->execute([$id_order]);
-    if ($stmt->rowCount() > 0) {
+    if (admin_mark_paid($pdo, $id_order)) {
         $success = "Pembayaran pesanan {$id_order} ditandai Lunas.";
     } else {
-        $error = 'Pesanan tidak ditemukan, sudah Lunas, atau sudah dibatalkan.';
+        $error = 'Pembayaran tidak dapat ditandai lunas. Periksa status pembayaran dan pesanan terlebih dahulu.';
     }
 }
 
@@ -106,7 +105,7 @@ require __DIR__ . '/includes/header.php';
     <table class="data-table">
         <thead>
             <tr>
-                <th>No. Pesanan</th><th>Customer</th><th>WhatsApp</th><th>Tanggal</th>
+                <th>No. Pesanan</th><th>Pelanggan</th><th>WhatsApp</th><th>Tanggal</th>
                 <th>Total</th><th>Pengambilan</th><th>Pembayaran</th><th>Status</th><th>Aksi</th>
             </tr>
         </thead>

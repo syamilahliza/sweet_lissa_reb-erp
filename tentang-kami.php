@@ -8,7 +8,6 @@ require __DIR__ . '/customer/includes/header.php';
 <section>
     <div class="wrap">
         <div class="section-head center">
-            <span class="badge badge-sage" style="margin-bottom:14px;">Cerita Kami</span>
             <h2>Tentang Sweet Lissa</h2>
             <p>Soft baked cookies rumahan, dipanggang dalam batch kecil.</p>
         </div>
@@ -33,15 +32,14 @@ require __DIR__ . '/customer/includes/header.php';
 
         <div class="two-col" style="max-width:900px;margin:40px auto 0;align-items:start;">
             <div class="card">
-                <h3 style="font-size:17px;margin-bottom:8px;">Kenapa soft baked?</h3>
+                <h3 style="font-size:17px;margin-bottom:8px;">Soft Baked Cookies</h3>
                 <p style="color:var(--cocoa-soft);font-size:14.5px;margin:0;">
                     Kami suka cookies yang masih terasa hangat dan lembut saat digigit. Karena itu setiap
                     varian dibuat dengan isian yang melimpah, dari cokelat, keju, matcha, sampai marshmallow.
-                    Sekarang ada 13 varian yang bisa kamu pilih.
                 </p>
             </div>
             <div class="card">
-                <h3 style="font-size:17px;margin-bottom:8px;">Kenapa Pre-Order?</h3>
+                <h3 style="font-size:17px;margin-bottom:8px;">Dibuat Sesuai Pesanan</h3>
                 <p style="color:var(--cocoa-soft);font-size:14.5px;margin:0;">
                     Cookies dipanggang sesuai pesanan, dalam jumlah terbatas di setiap periode PO. Dengan
                     begitu kualitasnya terjaga dan tidak ada yang dibuat terburu-buru.

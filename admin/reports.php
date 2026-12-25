@@ -154,14 +154,9 @@ require __DIR__ . '/includes/header.php';
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button type="submit">Terapkan</button>
             <a href="reports.php" class="btn-secondary">Reset</a>
-            <a href="reports.php?<?= h($query_export) ?>" class="btn-secondary">Export ke Excel (CSV)</a>
+            <a href="reports.php?<?= h($query_export) ?>" class="btn-secondary">Ekspor CSV</a>
         </div>
     </form>
-    <p class="text-muted" style="margin-top:12px;">
-        Semua pesanan tercatat di sini, termasuk yang belum dibayar dan dibatalkan. Pesanan dibatalkan tetap tampil sebagai riwayat,
-        tetapi nilainya tidak dihitung ke Tagihan, Diterima, Menunggu Verifikasi, maupun Belum Dibayar. Export berisi data sesuai filter di atas, lengkap dengan
-        kolom status sehingga bisa difilter lagi di Excel.
-    </p>
 </div>
 
 <div class="stats-grid">
@@ -173,22 +168,21 @@ require __DIR__ . '/includes/header.php';
     <div class="card stat-box">
         <span class="stat-label">Diterima (Lunas)</span>
         <span class="stat-value" style="font-size:22px;"><?= format_rupiah($diterima) ?></span>
-        <span class="stat-sub">Uang yang sudah diverifikasi</span>
+        
     </div>
     <div class="card stat-box">
         <span class="stat-label">Menunggu Verifikasi</span>
         <span class="stat-value" style="font-size:22px;"><?= format_rupiah($verifikasi) ?></span>
-        <span class="stat-sub">Diklaim dibayar, belum dicek</span>
+        
     </div>
     <div class="card stat-box">
         <span class="stat-label">Belum Dibayar</span>
         <span class="stat-value" style="font-size:22px;"><?= format_rupiah($belum) ?></span>
-        <span class="stat-sub">Belum ada pembayaran</span>
+        
     </div>
 </div>
 <p class="text-muted" style="margin:-4px 4px 18px;">
-    Tagihan = Diterima + Menunggu Verifikasi + Belum Dibayar.
-    Dibatalkan: <?= (int) $jml_batal ?> pesanan senilai <?= format_rupiah($nilai_batal) ?> (tercatat sebagai riwayat, tidak dihitung).
+    Pesanan dibatalkan: <?= (int) $jml_batal ?> · <?= format_rupiah($nilai_batal) ?> (tidak termasuk ringkasan di atas).
 </p>
 
 <div class="card">

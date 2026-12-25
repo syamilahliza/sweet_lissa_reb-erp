@@ -122,3 +122,48 @@ function migration_problems(PDO $pdo): array
     }
     return $p;
 }
+
+/** Return the missing account migration, if any. Used only by the admin UI. */
+function customer_account_migration_problem(PDO $pdo): string
+{
+    try {
+        $stmt = $pdo->query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('customers','customer_tokens')");
+        $columns = [];
+        foreach ($stmt->fetchAll() as $col) {
+            $columns[$col['TABLE_NAME']][$col['COLUMN_NAME']] = true;
+        }
+        foreach (['pin_hash','pin_attempts','pin_locked_until','recovery_hash','recovery_expires_at'] as $col) {
+            if (empty($columns['customers'][$col])) { return 'migrasi_5_auto_login.sql'; }
+        }
+        foreach (['selector','validator_hash','id_customer','expires_at'] as $col) {
+            if (empty($columns['customer_tokens'][$col])) { return 'migrasi_5_auto_login.sql'; }
+        }
+        return empty($columns['customer_tokens']['remember_device']) ? 'migrasi_6_ingat_perangkat.sql' : '';
+    } catch (PDOException $e) {
+        error_log('Sweet Lissa account schema: ' . $e->getMessage());
+        return 'unknown';
+    }
+}
+
+/** Payment can be marked as paid after a QRIS-now report, or for confirmed pay-later orders. */
+function admin_can_mark_paid(array $order): bool
+{
+    if ($order['status_order'] === 'Dibatalkan' || $order['status_pembayaran'] === 'Lunas') { return false; }
+    if ($order['metode_pembayaran'] === 'Qris' && ($order['waktu_bayar'] ?? '') === 'Sekarang') {
+        return $order['status_pembayaran'] === 'Menunggu Verifikasi';
+    }
+    return in_array($order['status_order'], ['Diproses', 'Siap', 'Selesai'], true);
+}
+
+/** Use an atomic predicate so a stale admin page cannot mark an ineligible order as paid. */
+function admin_mark_paid(PDO $pdo, string $id_order): bool
+{
+    $stmt = $pdo->prepare("UPDATE orders SET status_pembayaran = 'Lunas'
+        WHERE id_order = ? AND status_order <> 'Dibatalkan' AND status_pembayaran <> 'Lunas'
+          AND ((metode_pembayaran = 'Qris' AND waktu_bayar = 'Sekarang' AND status_pembayaran = 'Menunggu Verifikasi')
+               OR ((metode_pembayaran <> 'Qris' OR COALESCE(waktu_bayar, '') <> 'Sekarang')
+                   AND status_order IN ('Diproses','Siap','Selesai')))");
+    $stmt->execute([$id_order]);
+    return $stmt->rowCount() > 0;
+}

@@ -24,6 +24,11 @@ $pesan_tutup = ($kuota['terpakai'] > 0 && $kuota['sisa'] <= 0)
     : 'PO sedang ditutup. Pesanan baru belum bisa dibuat.';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!customer_check_csrf()) {
+        $_SESSION['sl_flash_error'] = 'Formulir kedaluwarsa. Silakan pilih produk kembali.';
+        header('Location: katalog.php');
+        exit;
+    }
     $cart = [];
     foreach (($_POST['qty'] ?? []) as $id_product => $qty) {
         $qty = (int) $qty;
@@ -36,20 +41,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$po_buka) {
         $error = $pesan_tutup;
     } elseif (empty($cart)) {
-        $error = 'Pilih minimal 1 produk dengan jumlah lebih dari 0.';
+        $error = 'Pilih minimal satu produk.';
     } elseif ($total_qty > $kuota['sisa']) {
-        $error = "Pesananmu {$total_qty} pcs, melebihi sisa kuota {$kuota['sisa']} pcs. Kurangi jumlahnya dulu ya.";
+        $error = "Jumlah pesanan ({$total_qty} pcs) melebihi sisa kuota ({$kuota['sisa']} pcs).";
     } else {
         // Hanya produk aktif yang boleh dipesan
         $placeholders = implode(',', array_fill(0, count($cart), '?'));
         $stmt = $pdo->prepare("SELECT id_product FROM products WHERE is_active = 1 AND id_product IN ($placeholders)");
         $stmt->execute(array_keys($cart));
         $aktif = $stmt->fetchAll(PDO::FETCH_COLUMN);
-        $cart = array_intersect_key($cart, array_flip($aktif));
+        $valid_cart = array_intersect_key($cart, array_flip($aktif));
 
-        if (empty($cart)) {
+        if (empty($valid_cart)) {
             $error = 'Produk yang dipilih sudah tidak tersedia.';
+        } elseif (count($valid_cart) !== count($cart)) {
+            $error = 'Sebagian produk sudah tidak tersedia. Periksa kembali pilihan produk.';
         } else {
+            $cart = $valid_cart;
             $_SESSION['sl_cart'] = $cart;
             header('Location: checkout.php');
             exit;
@@ -84,7 +92,6 @@ require __DIR__ . '/customer/includes/header.php';
         <div class="section-head">
             <span class="badge badge-toffee" style="margin-bottom:14px;">Langkah 2 dari 4</span>
             <h2>Pilih Cookies Favoritmu</h2>
-            <p>Halo, <?= h($_SESSION['sl_customer']['nama']) ?>! Tentukan jumlah tiap varian yang mau dipesan.</p>
         </div>
 
         <div class="kuota-card" id="kuota-card">
@@ -92,7 +99,7 @@ require __DIR__ . '/customer/includes/header.php';
                 <span class="kuota-label">Kuota tersisa</span>
                 <span class="kuota-value"><b id="kuota-sisa"><?= (int) $kuota['sisa'] ?></b> pcs</span>
             </div>
-            <span class="kuota-sub" id="kuota-sub">dari <?= (int) $kuota['total'] ?> pcs untuk PO ini, berlaku untuk semua varian</span>
+            <span class="kuota-sub" id="kuota-sub">dari <?= (int) $kuota['total'] ?> pcs (semua varian)</span>
         </div>
 
         <?php if ($error): ?><div class="alert alert-error"><?= h($error) ?></div><?php endif; ?>
@@ -108,21 +115,22 @@ require __DIR__ . '/customer/includes/header.php';
 
 
         <form method="POST" id="katalog-form">
+            <input type="hidden" name="csrf" value="<?= h(customer_csrf()) ?>">
             <div class="product-grid">
                 <?php foreach ($products as $p): ?>
                     <div class="product-card" data-cat="<?= h($p['id_category']) ?>">
-                        <div class="product-photo">
-                            <?php if ($p['foto']): ?>
+                        <?php if (!empty($p['foto']) && is_file(__DIR__ . '/assets/uploads/products/' . $p['foto'])): ?>
+                            <div class="product-photo">
                                 <img src="assets/uploads/products/<?= h($p['foto']) ?>" alt="<?= h($p['nama_product']) ?>" style="width:100%;height:100%;object-fit:cover;">
-                            <?php else: ?>🍪<?php endif; ?>
-                        </div>
+                            </div>
+                        <?php endif; ?>
                         <div class="product-body">
                             <span class="product-cat"><?= h($p['nama_category'] ?? '') ?></span>
                             <span class="product-name"><?= h($p['nama_product']) ?></span>
                             <span class="product-price"><?= format_rupiah($p['harga']) ?></span>
                             <div class="qty-stepper">
                                 <button type="button" class="qty-btn qty-minus" aria-label="Kurangi jumlah">&minus;</button>
-                                <input type="number" class="qty-input" name="qty[<?= h($p['id_product']) ?>]" min="0"
+                                <input type="number" class="qty-input" aria-label="Jumlah <?= h($p['nama_product']) ?>" name="qty[<?= h($p['id_product']) ?>]" min="0"
                                        value="<?= (int) ($old_qty[$p['id_product']] ?? 0) ?>" inputmode="numeric">
                                 <button type="button" class="qty-btn qty-plus" aria-label="Tambah jumlah">+</button>
                             </div>
@@ -179,12 +187,14 @@ require __DIR__ . '/customer/includes/header.php';
         var warn = '';
         if (!poBuka) warn = 'PO sudah ditutup.';
         else if (sisa <= 0) warn = 'Kuota PO sudah penuh.';
-        else if (over) warn = 'Kuota tersisa tinggal ' + sisa + ' pcs. Kurangi pesananmu dulu ya.';
+        else if (over) warn = 'Jumlah pesanan melebihi kuota tersisa (' + sisa + ' pcs).';
 
         elDipilih.textContent = t;
         elWarn.textContent = warn;
         elWarn.hidden = warn === '';
         btn.disabled = warn !== '' || t === 0;
+        btn.textContent = !poBuka || sisa <= 0 ? 'PO Ditutup'
+            : over ? 'Kurangi Jumlah' : t === 0 ? 'Pilih Produk Dulu' : 'Lanjut ke Checkout';
         elCard.classList.toggle('kuota-habis', sisa <= 0 || !poBuka);
 
         document.querySelectorAll('.qty-plus').forEach(function (b) {
@@ -257,7 +267,7 @@ require __DIR__ . '/customer/includes/header.php';
                 elSisa.textContent = d.sisa;
                 elSub.textContent = !poBuka ? 'PO sudah ditutup'
                     : d.sisa <= 0 ? 'Kuota PO sudah penuh'
-                    : 'dari ' + d.total + ' pcs untuk PO ini, berlaku untuk semua varian';
+                    : 'dari ' + d.total + ' pcs (semua varian)';
                 refresh();
             });
     }, 5000);

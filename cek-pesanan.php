@@ -1,82 +1,85 @@
 <?php
+// Old URL retained to keep existing website links functional.
 require_once __DIR__ . '/customer/includes/init.php';
-$page_title  = 'Cek Pesanan';
+$page_title = 'Pesanan Saya';
 $active_page = 'cek-pesanan';
+customer_require_login();
 
-$error = '';
-$order = null;
-$searched = false;
+expire_stale_orders($pdo);
+$stmt = $pdo->prepare('SELECT * FROM orders WHERE id_customer = ? ORDER BY tgl_order DESC, id_order DESC');
+$stmt->execute([$_SESSION['sl_customer']['id_customer']]);
+$orders = $stmt->fetchAll();
+$stmt = $pdo->prepare('SELECT od.id_order, od.qty, p.nama_product FROM order_details od
+    JOIN orders o ON o.id_order = od.id_order JOIN products p ON p.id_product = od.id_product
+    WHERE o.id_customer = ? ORDER BY od.id_order, od.id_detail');
+$stmt->execute([$_SESSION['sl_customer']['id_customer']]);
+$items_by_order = [];
+foreach ($stmt->fetchAll() as $item) { $items_by_order[$item['id_order']][] = $item; }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['batalkan', 'lapor_bayar'], true)) {
-    $target      = $_POST['id_order'] ?? '';
-    $no_telp_chk = normalize_phone($_POST['no_telp_confirm'] ?? '');
-
-    $check = get_order_with_items($pdo, $target);
-    if ($check && normalize_phone($check['no_telp']) === $no_telp_chk) {
-        if ($_POST['action'] === 'batalkan') {
-            cancel_order($pdo, $target);
-        } else {
-            report_payment($pdo, $target);
-        }
-    }
-
-    header('Location: cek-pesanan.php?id_order=' . urlencode($target) . '&no_telp=' . urlencode($_POST['no_telp_confirm'] ?? ''));
-    exit;
+$active = $history = [];
+foreach ($orders as $order) {
+    if (in_array($order['status_order'], ['Selesai', 'Dibatalkan'], true)) { $history[] = $order; }
+    else { $active[] = $order; }
 }
-
-$id_order_input = trim($_POST['id_order'] ?? $_GET['id_order'] ?? '');
-$no_telp_input  = trim($_POST['no_telp'] ?? $_GET['no_telp'] ?? '');
-
-if ($id_order_input !== '' && $no_telp_input !== '') {
-    $searched = true;
-    $found = get_order_with_items($pdo, $id_order_input);
-
-    if ($found && normalize_phone($found['no_telp']) === normalize_phone($no_telp_input)) {
-        $order = $found;
-    } else {
-        $error = 'Pesanan tidak ditemukan. Periksa kembali Nomor Pesanan dan Nomor WhatsApp.';
-    }
-}
-
+$tab = $_GET['tab'] ?? '';
+$filter = $tab === 'riwayat' || ($tab !== 'aktif' && !$active && $history) ? 'riwayat' : 'aktif';
+$list = $filter === 'riwayat' ? $history : $active;
 require __DIR__ . '/customer/includes/header.php';
 ?>
-
 <section class="tight">
-    <div class="wrap" style="max-width:640px;">
+    <div class="wrap" style="max-width:790px;">
         <div class="section-head">
-            <span class="badge badge-toffee" style="margin-bottom:14px;">Cek Pesanan</span>
-            <h2>Lacak Status Pesananmu</h2>
-            <p>Masukkan Nomor Pesanan dan nomor WhatsApp yang dipakai saat memesan.</p>
+            <h2>Pesanan Saya</h2>
         </div>
-
-        <div class="card" style="margin-bottom:24px;">
-            <form method="GET">
-                <div class="form-field">
-                    <label>Nomor Pesanan</label>
-                    <input type="text" name="id_order" placeholder="ORD-001" value="<?= h($id_order_input) ?>" required>
-                </div>
-                <div class="form-field">
-                    <label>Nomor WhatsApp</label>
-                    <input type="text" name="no_telp" placeholder="08xxxxxxxxxx" value="<?= h($no_telp_input) ?>" required>
-                </div>
-                <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Cek Status</button>
-            </form>
+        <div class="account-tabs order-tabs">
+            <a class="<?= $filter === 'aktif' ? 'active' : '' ?>" href="cek-pesanan.php?tab=aktif">Pesanan Aktif (<?= count($active) ?>)</a>
+            <a class="<?= $filter === 'riwayat' ? 'active' : '' ?>" href="cek-pesanan.php?tab=riwayat">Riwayat (<?= count($history) ?>)</a>
         </div>
-
-        <?php if ($searched && $error): ?>
-            <div class="alert alert-error"><?= h($error) ?></div>
+        <?php if (!$list): ?>
+            <div class="empty-state card">
+                <h2 style="font-size:20px;margin-bottom:10px;"><?= $filter === 'aktif' ? 'Belum ada pesanan aktif' : 'Belum ada riwayat pesanan' ?></h2>
+                <a class="btn btn-outline btn-sm" style="margin-top:16px;" href="menu.php">Lihat Menu</a>
+            </div>
         <?php endif; ?>
-
-        <?php if ($order): ?>
-            <?php
-            $show_cancel   = true;
-            $cancel_action = 'cek-pesanan.php';
-            $cancel_hidden = ['no_telp_confirm' => $no_telp_input];
-            $poll_query    = 'id=' . urlencode($order['id_order']) . '&no_telp=' . urlencode($no_telp_input);
-            require __DIR__ . '/customer/includes/order-status-partial.php';
-            ?>
-        <?php endif; ?>
+        <?php foreach ($list as $order): $info = order_status_info($order); ?>
+            <article class="card history-card">
+                <div class="history-top">
+                    <div><h3 style="font-size:18px;"><?= h($order['id_order']) ?></h3><p class="account-help" style="margin:4px 0;"><?= h(date('d/m/Y H:i', strtotime($order['tgl_order']))) ?></p></div>
+                    <span class="status-pill <?= h($info['status_class']) ?>"><?= h($info['status_order']) ?></span>
+                </div>
+                <div class="history-items">
+                    <?php foreach ($items_by_order[$order['id_order']] ?? [] as $item): ?>
+                        <div><?= h($item['nama_product']) ?> &times; <?= (int) $item['qty'] ?></div>
+                    <?php endforeach; ?>
+                </div>
+                <div class="history-top" style="align-items:center;">
+                    <div><strong><?= format_rupiah($order['total_bayar']) ?></strong>
+                        <?php if ($info['pay_label'] !== ''): ?><p class="account-help" style="font-size:12px;margin:4px 0 0;"><?= h($info['pay_label']) ?></p><?php endif; ?>
+                    </div>
+                    <a href="pesanan-berhasil.php?id=<?= urlencode($order['id_order']) ?>" class="btn btn-outline btn-sm">Lihat Detail</a>
+                </div>
+            </article>
+        <?php endforeach; ?>
+        <a href="pesan.php" class="btn btn-primary" style="margin-top:16px;width:100%;justify-content:center;" data-po-open <?= get_status_po($pdo) === 'Buka' ? '' : 'hidden' ?>>Pesan Lagi</a>
     </div>
 </section>
-
+<script src="assets/js/poll.js?v=<?= @filemtime(__DIR__ . '/assets/js/poll.js') ?: 1 ?>"></script>
+<script>
+(function () {
+    var current = <?= json_encode(customer_orders_signature($orders)) ?>;
+    slPoll(function () {
+        return fetch('pesanan-status.php', {cache: 'no-store'})
+            .then(function (response) {
+                if (response.status === 401) {
+                    location.replace('masuk.php?tujuan=pesanan&mode=masuk');
+                    return null;
+                }
+                return response.ok ? response.json() : null;
+            })
+            .then(function (data) {
+                if (data && data.signature && data.signature !== current) location.reload();
+            });
+    }, 8000);
+})();
+</script>
 <?php require __DIR__ . '/customer/includes/footer.php'; ?>

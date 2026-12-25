@@ -9,6 +9,13 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+require_once __DIR__ . '/auth.php';
+customer_session_init($pdo);
+if (!empty($_SESSION['sl_customer'])) {
+    header('Cache-Control: no-store, private');
+    header('Referrer-Policy: same-origin');
+}
+
 /**
  * Ambil status PO saat ini ('Buka' / 'Tutup') langsung dari database.
  * Dipakai di navbar & hero — TIDAK di-hardcode di frontend.
@@ -23,30 +30,6 @@ function get_status_po(PDO $pdo): string
  * Catatan: normalize_phone() didefinisikan di includes/functions.php
  * (sudah ter-load lewat require_once di atas), tidak diduplikasi di sini.
  */
-
-/**
- * Cari customer berdasarkan no_telp (dinormalisasi). Jika belum ada, buat baru.
- * Mengembalikan id_customer.
- */
-function get_or_create_customer(PDO $pdo, string $nama, string $no_telp): string
-{
-    $normalized = normalize_phone($no_telp);
-
-    $stmt = $pdo->prepare('SELECT id_customer FROM customers WHERE no_telp = ?');
-    $stmt->execute([$normalized]);
-    $existing = $stmt->fetchColumn();
-
-    if ($existing) {
-        $upd = $pdo->prepare('UPDATE customers SET nama_customer = ? WHERE id_customer = ?');
-        $upd->execute([$nama, $existing]);
-        return $existing;
-    }
-
-    $new_id = generate_next_id($pdo, 'customers', 'id_customer', 'CUS');
-    $ins = $pdo->prepare('INSERT INTO customers (id_customer, nama_customer, no_telp) VALUES (?, ?, ?)');
-    $ins->execute([$new_id, $nama, $normalized]);
-    return $new_id;
-}
 
 /**
  * Ambil 1 order beserta item-itemnya dan data customer. null jika tidak ditemukan.
@@ -76,6 +59,19 @@ function get_order_with_items(PDO $pdo, string $id_order): ?array
     $order['items'] = $items_stmt->fetchAll();
 
     return $order;
+}
+
+/**
+ * Signature of a customer's order list, excluding private fields. Changes when
+ * an order is created or its order/payment state changes.
+ */
+function customer_orders_signature(array $orders): string
+{
+    $states = [];
+    foreach ($orders as $order) {
+        $states[] = [$order['id_order'], $order['status_order'], $order['status_pembayaran']];
+    }
+    return hash('sha256', json_encode($states));
 }
 
 /**
@@ -140,16 +136,17 @@ function order_status_info(array $order): array
     $cancel_wa = '';
     switch ($status) {
         case 'Menunggu Konfirmasi':
-            $message = 'Pesanan sedang menunggu konfirmasi dari Sweet Lissa. Status di halaman ini akan diperbarui otomatis.';
+            $message = ($order['metode_pembayaran'] === 'Qris' && ($order['waktu_bayar'] ?? '') === 'Sekarang' && $pay === 'Belum Dibayar')
+                ? '' : 'Tunggu konfirmasi dari Sweet Lissa.';
             if ($pay === 'Lunas') {
                 // sudah dibayar: pembatalan lewat WhatsApp
                 $cancel_state = 'locked';
-                $cancel_label = 'Pesanan sudah dibayar. Untuk membatalkan, hubungi Sweet Lissa.';
+                $cancel_label = 'Pembatalan melalui Sweet Lissa';
                 $cancel_wa    = whatsapp_link('Halo Sweet Lissa, saya ingin menanyakan pembatalan pesanan ' . $order['id_order'] . '.');
             } elseif ($pay === 'Menunggu Verifikasi') {
                 // sudah melapor bayar: sedang diperiksa admin
                 $cancel_state = 'locked';
-                $cancel_label = 'Pembayaranmu sedang diverifikasi. Untuk membatalkan, hubungi Sweet Lissa.';
+                $cancel_label = 'Pembatalan melalui Sweet Lissa';
                 $cancel_wa    = whatsapp_link('Halo Sweet Lissa, saya ingin menanyakan pembatalan pesanan ' . $order['id_order'] . '.');
             } else {
                 // belum membayar: boleh membatalkan sendiri
@@ -158,16 +155,16 @@ function order_status_info(array $order): array
             }
             break;
         case 'Diproses':
-            $message = 'Pesananmu sudah dikonfirmasi dan sedang diproses.';
+            $message = 'Tunggu hingga pesanan siap diambil atau diantar.';
             $cancel_state = 'locked';
-            $cancel_label = 'Pesanan sudah diproses, tidak dapat dibatalkan';
+            $cancel_label = 'Pembatalan tidak tersedia';
             break;
         case 'Siap':
             $message = $order['metode_pengambilan'] === 'Diantar'
-                ? 'Pesananmu sudah siap dan akan segera diantar.'
-                : 'Pesananmu sudah siap untuk diambil.';
+                ? 'Pesanan siap diantar.'
+                : 'Pesanan siap diambil.';
             $cancel_state = 'locked';
-            $cancel_label = 'Pesanan sudah diproses, tidak dapat dibatalkan';
+            $cancel_label = 'Pembatalan tidak tersedia';
             break;
         case 'Selesai':
             $message = 'Pesanan selesai. Terima kasih sudah memesan di Sweet Lissa!';
@@ -177,7 +174,7 @@ function order_status_info(array $order): array
         default:
             $message = 'Pesanan ini dibatalkan.' . (!empty($order['alasan_batal']) ? ' Alasan: ' . rtrim($order['alasan_batal'], '.') . '.' : '');
             $cancel_state = 'cancelled';
-            $cancel_label = 'Pesanan ini sudah dibatalkan';
+            $cancel_label = 'Pesanan dibatalkan';
     }
 
     $qris_now       = $order['metode_pembayaran'] === 'Qris' && ($order['waktu_bayar'] ?? '') === 'Sekarang';
@@ -193,16 +190,16 @@ function order_status_info(array $order): array
         $pay_label = 'Pembayaran diterima'; $pay_class = 'pay-ok'; $pay_hint = '';
     } elseif ($pay === 'Menunggu Verifikasi') {
         $pay_label = 'Menunggu verifikasi pembayaran'; $pay_class = 'pay-wait';
-        $pay_hint  = 'Terima kasih! Sweet Lissa sedang memeriksa pembayaranmu. Status ini berubah otomatis setelah pembayaran dikonfirmasi.';
+        $pay_hint  = '';
     } elseif ($qris_now) {
         $pay_label = 'Menunggu pembayaran'; $pay_class = 'pay-wait';
-        $pay_hint  = "Bayar lewat QRIS di bawah, lalu tekan \"Saya sudah bayar\" sebelum pukul {$batas}. Jika sampai batas itu belum ditekan, pesanan dibatalkan otomatis.";
+        $pay_hint  = "Bayar melalui QRIS, lalu pilih Saya Sudah Bayar sebelum batas waktu.";
     } elseif ($order['metode_pembayaran'] === 'Qris') {
-        $pay_label = 'Bayar saat pengambilan'; $pay_class = 'pay-later';
-        $pay_hint  = 'Pembayaran QRIS dilakukan saat pesananmu diambil atau diterima.';
+        $pay_label = 'QRIS saat serah terima'; $pay_class = 'pay-later';
+        $pay_hint  = '';
     } else {
-        $pay_label = 'Bayar tunai saat pengambilan'; $pay_class = 'pay-later';
-        $pay_hint  = 'Siapkan uang tunai saat pesananmu diambil atau diterima.';
+        $pay_label = 'Tunai saat serah terima'; $pay_class = 'pay-later';
+        $pay_hint  = '';
     }
 
     return [

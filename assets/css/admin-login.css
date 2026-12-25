@@ -61,9 +61,10 @@ body.login-page {
 }
 .login-brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 24px; }
 .login-brand-name { font-family: 'Fredoka', sans-serif; font-size: 22px; font-weight: 700; color: var(--cocoa); }
-.login-card h1 { margin: 0 0 8px; text-align: center; font-size: 26px; line-height: 1.2; color: var(--cocoa); }
+.login-card h1 { margin: 0 0 24px; text-align: center; font-size: 26px; line-height: 1.2; color: var(--cocoa); }
 .login-card .subtitle { margin: 0 0 26px; text-align: center; color: var(--cocoa-soft); font-size: 14.5px; }
 
+.field-label { display: block; font-size: 13px; font-weight: 600; color: var(--cocoa); margin: 0 0 6px; }
 .field { position: relative; margin-bottom: 14px; }
 .field-icon {
     position: absolute; left: 17px; top: 50%; transform: translateY(-50%);

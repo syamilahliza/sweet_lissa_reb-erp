@@ -8,19 +8,21 @@ require __DIR__ . '/customer/includes/header.php';
 <section class="tight">
     <div class="wrap">
         <div class="section-head center">
-            <span class="badge badge-rose" style="margin-bottom:14px;">FAQ</span>
             <h2>Pertanyaan yang Sering Ditanyakan</h2>
-            <p>Sudah dijelaskan lebih lengkap di halaman Cara Pesan — di sini cuma yang beda.</p>
         </div>
 
         <div class="faq-list" style="max-width:680px;margin:0 auto;">
             <details class="faq-item" open>
                 <summary>Apakah harus membuat akun untuk memesan?</summary>
-                <p>Tidak. Customer cukup mengisi nama dan nomor WhatsApp sebelum melakukan pemesanan.</p>
+                <p>Pelanggan baru cukup mengisi nama, nomor WhatsApp, dan membuat PIN sekali. Pilih Ingat Saya agar perangkat diingat hingga 90 hari sejak kunjungan terakhir.</p>
+            </details>
+            <details class="faq-item">
+                <summary>Bagaimana jika sudah pernah memesan tetapi belum punya PIN atau lupa PIN?</summary>
+                <p>Pilih Aktivasi / Lupa PIN pada halaman Masuk. Minta kode melalui nomor WhatsApp terdaftar untuk membuat PIN baru. Riwayat pesanan tetap tersimpan.</p>
             </details>
             <details class="faq-item">
                 <summary>Apakah pengantaran tersedia untuk semua alamat?</summary>
-                <p><?= h(delivery_area_text()) ?> <?= h(delivery_check_text()) ?></p>
+                <p><?= h(delivery_area_text()) ?> Jika alamat di luar jangkauan, Sweet Lissa akan menghubungi pelanggan untuk konfirmasi.</p>
             </details>
             <details class="faq-item">
                 <summary>Apakah bisa membatalkan pesanan?</summary>
@@ -28,15 +30,11 @@ require __DIR__ . '/customer/includes/header.php';
             </details>
             <details class="faq-item">
                 <summary>Sudah bayar QRIS, apa yang harus dilakukan?</summary>
-                <p>Tekan tombol "Saya sudah bayar" di halaman pesananmu. Sweet Lissa akan memeriksa pembayaranmu, dan status di halaman itu berubah otomatis menjadi "Pembayaran diterima".</p>
+                <p>Untuk QRIS Bayar Sekarang, pilih "Saya sudah bayar" setelah menyelesaikan pembayaran. Sweet Lissa akan memverifikasi pembayaran.</p>
             </details>
             <details class="faq-item">
                 <summary>Kenapa pesananku dibatalkan otomatis?</summary>
-                <p>Pesanan QRIS "Bayar Sekarang" dibatalkan otomatis jika dalam <?= (int) QRIS_PAY_WINDOW_MINUTES ?> menit sejak dibuat kamu belum menekan "Saya sudah bayar". Setelah tombol itu ditekan, pesananmu tidak dibatalkan otomatis dan menunggu Sweet Lissa memeriksa pembayaranmu. Pesanan dengan pembayaran saat serah terima (QRIS atau tunai) tidak punya batas waktu pembayaran. Kalau pesananmu dibatalkan, kamu bisa langsung membuat pesanan baru.</p>
-            </details>
-            <details class="faq-item">
-                <summary>Bagaimana jika masih membutuhkan informasi lebih lanjut?</summary>
-                <p>Hubungi Sweet Lissa melalui WhatsApp — kami siap bantu jawab pertanyaanmu.</p>
+                <p>Pesanan QRIS Bayar Sekarang dibatalkan otomatis jika pembayaran belum dilaporkan dalam <?= (int) QRIS_PAY_WINDOW_MINUTES ?> menit. Batas waktu ini tidak berlaku untuk pembayaran QRIS atau tunai saat serah terima.</p>
             </details>
         </div>
 

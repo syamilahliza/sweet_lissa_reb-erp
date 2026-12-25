@@ -10,22 +10,23 @@
 - 🟡 Tahap 7: UI/UX & responsive — sudah dibangun sejak awal, siap disempurnakan dari hasil testing
 - ⬜ Tahap 8: Testing — giliran Anda 🙂
 
-## Alur pemesanan customer (sudah live, sesuai flow di brief)
-Beranda → **Pesan Sekarang** → `pesan.php` (Form Pembeli, buat/pakai session) →
-`katalog.php` (pilih produk + qty, validasi kuota) → `checkout.php` (edit data,
-pilih pengambilan & pembayaran) → `pesanan-berhasil.php` (nomor pesanan + status
-+ QRIS placeholder jika "Bayar Sekarang" + tombol batalkan).
-
-Cek status kapan saja lewat `cek-pesanan.php` (Nomor Pesanan + No. WhatsApp),
-termasuk pembatalan ulang jika masih "Menunggu Konfirmasi".
+## Alur pemesanan customer (revisi auto login)
+Beranda / Menu dapat dilihat tanpa akun. **Pesan Sekarang** memeriksa status PO:
+- Pelanggan baru: isi nama, nomor WA dan PIN 6 angka (sekali, tanpa username/email), lalu lanjut ke katalog.
+- Pelanggan yang ingat perangkat: langsung ke katalog. Jika cookie tidak tersedia/kedaluwarsa, masuk memakai WA + PIN. Menu Masuk tersedia sebelum memesan.
+- Pelanggan lama yang sudah ada di database sebelum revisi: hubungi admin untuk kode aktivasi, buat PIN, lalu masuk. Riwayat lama tetap terhubung ke ID pelanggan yang sama.
+- Katalog → Checkout (alamat pengantaran terakhir dapat digunakan kembali) → Detail Pesanan.
+- Menu **Pesanan Saya** (URL lama `cek-pesanan.php`) menampilkan pesanan aktif dan riwayat, termasuk detail produk. Status daftar dan detail diperbarui otomatis. Tidak perlu hafal nomor pesanan.
+- Profil: ubah nama, lihat nomor WA dan alamat terakhir, serta keluar. Nomor WA tidak dapat diubah bebas karena identitas akun.
+- Riwayat/profil tetap bisa diakses ketika PO ditutup.
 
 ## Cara instalasi (XAMPP)
 
-1. Salin folder `sweetlissa` ini ke dalam `htdocs` XAMPP Anda.
+1. Salin folder `sweet_lissa_reb-erp` ini ke dalam `htdocs` XAMPP Anda (atau gunakan nama folder project sebelumnya).
 2. Jalankan Apache dan MySQL dari XAMPP Control Panel.
 3. Buka `http://localhost/phpmyadmin`, buat database baru bernama `sweet_lissa`, pilih database tersebut, lalu buka tab **Import** dan import file `database/sweet_lissa.sql`.
-   (File ini berisi tabel dan data hasil ekspor. Tidak perlu menjalankan `schema.sql` atau file migrasi lagi.)
-4. Buka `http://localhost/sweetlissa/admin/login.php`.
+   (File ini berisi tabel dan data hasil ekspor. Pada paket lengkap final, tidak perlu menjalankan `schema.sql` atau file migrasi lagi. Jika memakai patch, export database terkini setelah migrasi 6 untuk memperbarui dump lokal.)
+4. Buka `http://localhost/sweet_lissa_reb-erp/admin/login.php`.
 5. Login dengan akun default:
    - **Username:** `admin`
    - **Password:** `admin123`
@@ -48,13 +49,16 @@ sweetlissa/
 ├── menu.php                 # katalog produk (lihat-lihat saja, tanpa pesan)
 ├── cara-pesan.php
 ├── faq.php
-├── pesan.php                # Form Pembeli — awal alur pemesanan
+├── pesan.php                # cek PO dan login; lalu menuju katalog
+├── masuk.php                # nomor WA + PIN, aktivasi, login
+├── profil.php               # data pelanggan & keluar
 ├── katalog.php               # pilih produk + qty (bukan cart page)
 ├── checkout.php              # data pemesan, pengambilan, pembayaran, buat order
 ├── pesanan-berhasil.php      # nomor pesanan + status + QRIS placeholder + batalkan
-├── cek-pesanan.php          # cek status kapan saja (Nomor Pesanan + No. WA)
+├── cek-pesanan.php          # pesanan aktif & riwayat akun
 ├── customer/
 │   └── includes/
+│       ├── auth.php         # token perangkat, PIN, pemeriksaan akses
 │       ├── init.php         # koneksi DB, functions, helper customer/order/session
 │       ├── header.php       # navbar (status "Pesan Sekarang" mengikuti PO dari DB)
 │       ├── footer.php       # footer + tombol WhatsApp floating
@@ -77,6 +81,8 @@ Migrasi tambahan (jalankan berurutan, masing-masing sekali):
 - `database/migrasi_2_deskripsi_produk.sql`: deskripsi produk per kategori
 - `database/migrasi_3_verifikasi_pembayaran.sql`: status "Menunggu Verifikasi" + kolom `alasan_batal`
 - `database/migrasi_4_status_pembayaran.sql`: ganti nama status (Belum Dibayar/Lunas) + kolom `bayar_dilaporkan_at`
+- `database/migrasi_5_auto_login.sql`: kolom PIN/aktivasi dan tabel token perangkat. Untuk versi sebelum auto login, jalankan migrasi 5 lalu 6.
+- `database/migrasi_6_ingat_perangkat.sql`: hanya menambah remember_device agar token dapat diperbarui hingga 90 hari. Apabila migrasi 5 sudah dijalankan, cukup jalankan migrasi 6. PIN, pesanan, pelanggan dan alamat tetap tersimpan. File dump dan schema pada paket lengkap sudah menyertakan migrasi 5 dan 6.
 
 ## Pengaturan yang perlu diisi owner (`config/site.php`)
 - `WHATSAPP_NUMBER`, `SITE_INSTAGRAM_URL`, `SITE_TIKTOK_URL`: saat ini placeholder, ganti dengan akun asli.
@@ -160,3 +166,16 @@ Polling otomatis berhenti saat tab tidak terlihat. Util bersama: `assets/js/poll
 - Cerita "Tentang Kami" masih placeholder — ganti begitu teks asli dari owner diterima.
 - Belum ada fitur ganti password admin di panel; untuk sekarang ganti manual lewat
   phpMyAdmin dengan hash bcrypt baru (`password_hash()` di PHP).
+
+
+## Revisi keamanan pelanggan — catatan penting
+- PIN 6 angka disimpan sebagai hash, bukan teks asli. Percobaan PIN/kode salah berulang dibatasi (5 kali, terkunci 15 menit sampai percobaan berikutnya).
+- Cookie perangkat menggunakan token acak, hash token disimpan di database, bukan nomor WA, ID pelanggan, atau PIN. Ingat Saya berlaku hingga 90 hari sejak kunjungan terakhir dan diperpanjang ketika pelanggan kembali membuka halaman (bukan polling otomatis). Tanpa centang, cookie berlaku selama sesi browser dan token dibatasi maksimum 12 jam. Keluar mencabut token perangkat tersebut.
+- Session PHP tetap dipakai untuk keranjang, CSRF, dan login admin. Identitas pelanggan divalidasi dengan token perangkat, bukan session lama.
+- Akun lama tidak bisa diklaim dengan nomor WA saja. Masuk admin > Akses Pelanggan; buat kode aktivasi/reset hanya setelah memastikan pelanggan menguasai nomor terdaftar. Kirim ke nomor tersebut. Kode sekali pakai, berlaku 15 menit. Pelanggan meminta kode lebih dahulu lewat chat dari WhatsApp terdaftar; admin mengirim kode ke nomor yang terdaftar. Setelah kode dipakai seluruh token lama dibatalkan. Admin dapat mencari pelanggan berdasarkan nama, nomor, atau ID.
+- Registrasi baru menggunakan PIN, bukan OTP WhatsApp. Kepemilikan nomor WA pelanggan baru belum diverifikasi otomatis; integrasi OTP dan rate limiting lebih luas dapat ditambahkan sebelum produksi.
+- Hanya akun pemilik yang dapat membaca detail, melakukan polling, melaporkan pembayaran dan membatalkan pesanan.
+- Gunakan HTTPS di produksi, ganti password admin default, pastikan SQL dump tidak bisa diakses melalui web (database/.htaccess), ganti nomor WA dan gambar QRIS placeholder dengan milik pemilik.
+- ERD: customers mendapat pin_hash, pin_attempts, pin_locked_until, recovery_hash, recovery_expires_at, UNIQUE no_telp. customer_tokens baru memiliki selector (PK), validator_hash, id_customer (FK), expires_at, created_at, remember_device (TINYINT(1), default 0). Relasi customers (1) ke customer_tokens (0..N).
+- Token versi awal 30 hari tetap berlaku sampai batas lama; keluar lalu masuk kembali dengan Ingat Saya untuk mendapat kebijakan 90 hari. Tidak perlu membuat ulang PIN.
+- Lihat PANDUAN_REVISI.txt untuk langkah migrasi dan pengujian.

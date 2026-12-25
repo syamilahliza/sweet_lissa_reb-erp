@@ -30,10 +30,16 @@ $active_page = $active_page ?? '';
             <a href="menu.php" class="<?= $active_page === 'menu' ? 'active' : '' ?>">Menu</a>
             <a href="cara-pesan.php" class="<?= $active_page === 'cara-pesan' ? 'active' : '' ?>">Cara Pesan</a>
             <a href="faq.php" class="<?= $active_page === 'faq' ? 'active' : '' ?>">FAQ</a>
-            <a href="cek-pesanan.php" class="<?= $active_page === 'cek-pesanan' ? 'active' : '' ?>">Cek Pesanan</a>
-
+            <?php if (!empty($_SESSION['sl_customer'])): ?>
+                <a href="cek-pesanan.php" class="<?= $active_page === 'cek-pesanan' ? 'active' : '' ?>">Pesanan Saya</a>
+                <a href="profil.php" class="<?= $active_page === 'akun' ? 'active' : '' ?>">Profil</a>
+            <?php endif; ?>
             <a href="pesan.php" class="btn btn-primary btn-sm" data-po-open <?= $po_active ? '' : 'hidden' ?>>Pesan Sekarang</a>
-            <span class="btn btn-disabled btn-sm" title="PO sedang ditutup" data-po-closed <?= $po_active ? 'hidden' : '' ?>>Pesan Sekarang</span>
+            <?php if (!empty($_SESSION['sl_customer'])): ?>
+                <span class="btn btn-disabled btn-sm" title="PO sedang ditutup" data-po-closed <?= $po_active ? 'hidden' : '' ?>>PO Ditutup</span>
+            <?php else: ?>
+                <a href="masuk.php?tujuan=pesanan&amp;mode=masuk" class="btn btn-primary btn-sm" data-po-closed <?= $po_active ? 'hidden' : '' ?>>Akses Akun</a>
+            <?php endif; ?>
         </div>
     </div>
 </nav>

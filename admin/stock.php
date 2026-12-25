@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 
         if ($baru < 1) {
             $pdo->rollBack();
-            $error = 'Kuota harus minimal 1 pcs.';
+            $error = 'Kuota minimal 1 pcs.';
         } elseif ($baru < $k['terpakai']) {
             $pdo->rollBack();
             $error = "Kuota tidak boleh lebih kecil dari yang sudah terpakai ({$k['terpakai']} pcs).";
@@ -75,9 +75,8 @@ require __DIR__ . '/includes/header.php';
     <h2>Atur Kuota PO</h2>
     <div class="quota-bar"><div class="quota-bar-fill" id="q-bar" style="width:<?= (int) $persen ?>%;"></div></div>
     <p class="text-muted" style="margin:10px 0 14px;">
-        Kuota berlaku untuk <b>total semua varian</b> dalam satu periode PO. Pesanan langsung memakai kuota saat
-        dibuat customer (status Menunggu Konfirmasi ikut dihitung), dan kuota kembali jika pesanan dibatalkan.
-        Periode berjalan dimulai <?= h(format_tanggal($k['periode_mulai'])) ?>. Membuka PO lagi memulai periode baru.
+        Periode dimulai: <?= h(format_tanggal($k['periode_mulai'])) ?>.<br>
+        Kuota mencakup seluruh varian. Pesanan dibatalkan akan mengembalikan kuota.
     </p>
     <form method="POST" class="inline-form">
         <input type="hidden" name="action" value="simpan_kuota">

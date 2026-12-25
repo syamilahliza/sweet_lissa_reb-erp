@@ -22,8 +22,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
     $id_category = trim($_POST['id_category'] ?? '');
     $is_active   = isset($_POST['is_active']) ? 1 : 0;
 
-    if ($nama === '' || $harga === '' || $id_category === '') {
-        $error = 'Nama, harga, dan kategori wajib diisi.';
+    if ($nama === '') {
+        $error = 'Nama produk wajib diisi.';
+    } elseif ($harga === '') {
+        $error = 'Harga produk wajib diisi.';
+    } elseif ($id_category === '') {
+        $error = 'Pilih kategori produk.';
     } elseif (!is_numeric($harga) || (float) $harga < 0) {
         $error = 'Harga harus berupa angka yang valid.';
     } else {
@@ -76,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'hapus
     $check->execute([$id]);
 
     if ($check->fetchColumn() > 0) {
-        $error = 'Produk tidak bisa dihapus karena sudah pernah dipesan. Nonaktifkan saja produk ini agar tidak tampil di Menu.';
+        $error = 'Produk memiliki riwayat transaksi. Nonaktifkan untuk menyembunyikannya dari menu.';
     } else {
         $stmt = $pdo->prepare('DELETE FROM products WHERE id_product = ?');
         $stmt->execute([$id]);
@@ -128,10 +132,10 @@ require __DIR__ . '/includes/header.php';
         <label>Harga (Rp)</label>
         <input type="number" name="harga" min="0" step="1" value="<?= h($editing['harga'] ?? '') ?>" required>
 
-        <label>Deskripsi</label>
-        <textarea name="deskripsi" rows="3" placeholder="Boleh dikosongkan dulu"><?= h($editing['deskripsi'] ?? '') ?></textarea>
+        <label>Deskripsi (opsional)</label>
+        <textarea name="deskripsi" rows="3"><?= h($editing['deskripsi'] ?? '') ?></textarea>
 
-        <label>Foto Produk <?= $editing ? '(kosongkan jika tidak ingin mengganti)' : '' ?></label>
+        <label>Foto Produk <?= $editing ? '(opsional, unggah untuk mengganti)' : '' ?></label>
         <input type="file" name="foto" accept=".jpg,.jpeg,.png,.webp">
         <?php if (!empty($editing['foto'])): ?>
             <img src="../assets/uploads/products/<?= h($editing['foto']) ?>" class="preview-thumb" alt="Foto saat ini">

@@ -3,7 +3,7 @@
         <div class="footer-grid">
             <div>
                 <h4>Sweet Lissa</h4>
-                <p><?= h(SITE_TAGLINE) ?>. Dibuat dengan cinta, dipanggang setiap pesanan dibuka.</p>
+                <p><?= h(SITE_TAGLINE) ?></p>
             </div>
             <div>
                 <h4>Navigasi</h4>
@@ -16,7 +16,6 @@
             </div>
             <div>
                 <h4>Kontak</h4>
-                <p>Ada pertanyaan? Hubungi kami langsung via WhatsApp.</p>
                 <a href="<?= h(whatsapp_link()) ?>" target="_blank" style="color:#fff;font-weight:600;">Chat WhatsApp &rarr;</a>
                 <div class="social-links">
                     <a href="<?= h(SITE_INSTAGRAM_URL) ?>" target="_blank" rel="noopener" aria-label="Instagram Sweet Lissa">
@@ -58,5 +57,12 @@
 })();
 </script>
 
+<?php if (!empty($_SESSION['sl_customer'])): ?>
+<script>
+window.addEventListener('pageshow', function (event) {
+    if (event.persisted) location.reload();
+});
+</script>
+<?php endif; ?>
 </body>
 </html>

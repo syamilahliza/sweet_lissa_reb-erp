@@ -25,21 +25,19 @@ require __DIR__ . '/customer/includes/header.php';
         </div>
         <h1>Cookies lembut,<br>dipanggang penuh cinta.</h1>
         <p class="lede">
-            Sweet Lissa bikin soft baked cookies rumahan dengan resep sendiri —
-            hangat, lembut di dalam, dan selalu fresh setiap kali dipanggang.
+            Soft baked cookies dengan resep rumahan, dipanggang segar untuk setiap pesanan.
         </p>
         <div class="hero-actions">
             <a href="pesan.php" class="btn btn-primary" data-po-open <?= $po_active ? '' : 'hidden' ?>>Pesan Sekarang</a>
-            <span class="btn btn-disabled" title="PO sedang ditutup" data-po-closed <?= $po_active ? 'hidden' : '' ?>>Pesan Sekarang</span>
-            <span class="hero-note" data-po-closed <?= $po_active ? 'hidden' : '' ?>>PO sedang ditutup — pantau terus untuk pembukaan berikutnya!</span>
+            <span class="btn btn-disabled" title="PO sedang ditutup" data-po-closed <?= $po_active ? 'hidden' : '' ?>>PO Ditutup</span>
             <a href="menu.php" class="btn btn-outline">Lihat Menu</a>
         </div>
         <p class="hero-kuota" data-po-open <?= $po_active ? '' : 'hidden' ?>>Kuota tersisa: <b id="hero-kuota-sisa"><?= (int) $kuota['sisa'] ?></b> pcs</p>
     </div>
     <div class="hero-visual">
         <img src="assets/img/hero.jpg" alt="Cookies Sweet Lissa" class="hero-photo">
-        <div class="floating-badge b1">✨ Selalu Fresh</div>
-        <div class="floating-badge b2">🤎 100% Homemade</div>
+        
+        
     </div>
     </div>
 </header>
@@ -48,16 +46,16 @@ require __DIR__ . '/customer/includes/header.php';
     <div class="wrap">
         <div class="section-head">
             <h2>Varian favorit</h2>
-            <p>Cuplikan dari 13 varian cookies Sweet Lissa — cek semua di halaman Menu.</p>
+            
         </div>
         <div class="product-grid">
             <?php foreach ($preview_products as $p): ?>
                 <div class="product-card">
-                    <div class="product-photo">
-                        <?php if ($p['foto']): ?>
+                    <?php if (!empty($p['foto']) && is_file(__DIR__ . '/assets/uploads/products/' . $p['foto'])): ?>
+                        <div class="product-photo">
                             <img src="assets/uploads/products/<?= h($p['foto']) ?>" alt="<?= h($p['nama_product']) ?>" style="width:100%;height:100%;object-fit:cover;">
-                        <?php else: ?>🍪<?php endif; ?>
-                    </div>
+                        </div>
+                    <?php endif; ?>
                     <div class="product-body">
                         <span class="product-cat"><?= h($p['nama_category'] ?? '') ?></span>
                         <span class="product-name"><?= h($p['nama_product']) ?></span>
@@ -72,7 +70,6 @@ require __DIR__ . '/customer/includes/header.php';
 <section class="tight">
     <div class="wrap two-col">
         <div class="card">
-            <span class="badge badge-sage" style="margin-bottom:12px;">Cerita Kami</span>
             <h2 style="font-size:24px;margin-bottom:10px;">Kenapa Sweet Lissa?</h2>
             <p style="color:var(--cocoa-soft);margin-bottom:18px;">
                 Bermula dari dapur rumahan, Sweet Lissa lahir dari kecintaan pada cookies
@@ -82,11 +79,9 @@ require __DIR__ . '/customer/includes/header.php';
             <a href="tentang-kami.php" class="btn btn-outline btn-sm">Baca Selengkapnya</a>
         </div>
         <div class="card">
-            <span class="badge badge-rose" style="margin-bottom:12px;">Belum Pernah Pesan?</span>
-            <h2 style="font-size:24px;margin-bottom:10px;">Gampang kok, cuma 5 langkah</h2>
+            <h2 style="font-size:24px;margin-bottom:10px;">Pesan dengan Mudah</h2>
             <p style="color:var(--cocoa-soft);margin-bottom:18px;">
-                Isi data, pilih cookies favoritmu, checkout, dan tunggu konfirmasi.
-                Tidak perlu bikin akun.
+                Pilih varian favoritmu, tentukan pengambilan dan pembayaran, lalu tunggu konfirmasi.
             </p>
             <a href="cara-pesan.php" class="btn btn-outline btn-sm">Lihat Cara Pesan</a>
         </div>
@@ -98,7 +93,7 @@ require __DIR__ . '/customer/includes/header.php';
         <div class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
             <div>
                 <h2 style="font-size:22px;margin-bottom:6px;">Masih ada pertanyaan?</h2>
-                <p style="color:var(--cocoa-soft);margin:0;">Cek FAQ atau langsung chat kami di WhatsApp.</p>
+                <p style="color:var(--cocoa-soft);margin:0;">Hubungi kami melalui WhatsApp.</p>
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
                 <a href="faq.php" class="btn btn-outline btn-sm">Lihat FAQ</a>

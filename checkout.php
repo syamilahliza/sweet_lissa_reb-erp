@@ -8,6 +8,7 @@ if (!isset($_SESSION['sl_customer'])) {
     exit;
 }
 if (empty($_SESSION['sl_cart'])) {
+    $_SESSION['sl_flash_error'] = 'Pilih produk terlebih dahulu.';
     header('Location: katalog.php');
     exit;
 }
@@ -39,11 +40,46 @@ foreach ($cart as $id_product => $qty) {
 // Semua produk di keranjang sudah tidak tersedia
 if (empty($items)) {
     unset($_SESSION['sl_cart']);
+    $_SESSION['sl_flash_error'] = 'Produk sudah tidak tersedia. Pilih produk lain.';
     header('Location: katalog.php');
     exit;
 }
 
-$error = '';
+if (count($items) !== count($cart)) {
+    $_SESSION['sl_cart'] = array_intersect_key($cart, $produk_map);
+    $_SESSION['sl_flash_error'] = 'Sebagian produk sudah tidak tersedia. Periksa kembali pilihan produk.';
+    header('Location: katalog.php');
+    exit;
+}
+
+$error = $_SESSION['sl_checkout_error'] ?? '';
+unset($_SESSION['sl_checkout_error']);
+// Gunakan alamat pengantaran terakhir dari transaksi milik akun ini, tidak dari
+// nomor WA yang dimasukkan sembarang orang. Alamat tetap boleh diedit per order.
+$stmt = $pdo->prepare("SELECT alamat_pengantaran FROM orders WHERE id_customer = ?
+    AND metode_pengambilan = 'Diantar' AND alamat_pengantaran IS NOT NULL
+    AND alamat_pengantaran <> '' AND status_order <> 'Dibatalkan'
+    ORDER BY tgl_order DESC, id_order DESC LIMIT 1");
+$stmt->execute([$customer['id_customer']]);
+$alamat_prefill = (string) ($stmt->fetchColumn() ?: '');
+$selected_pickup = 'Self Pickup';
+$selected_payment = 'Qris';
+$selected_timing = 'Sekarang';
+// Preserve the choices after validation error, without trusting unsupported values.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (in_array($_POST['metode_pengambilan'] ?? null, ['Self Pickup', 'Diantar'], true)) { $selected_pickup = $_POST['metode_pengambilan']; }
+    if (in_array($_POST['metode_pembayaran'] ?? null, ['Qris', 'Tunai'], true)) { $selected_payment = $_POST['metode_pembayaran']; }
+    if (in_array($_POST['waktu_bayar'] ?? null, ['Sekarang', 'Saat Pengambilan'], true)) { $selected_timing = $_POST['waktu_bayar']; }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!customer_check_csrf()) {
+        $_SESSION['sl_checkout_error'] = 'Formulir kedaluwarsa. Periksa pesanan, lalu buat kembali.';
+        header('Location: checkout.php');
+        exit;
+    }
+    $alamat_prefill = trim((string) ($_POST['alamat_pengantaran'] ?? $alamat_prefill));
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'batal_checkout') {
     // Batalkan checkout: keranjang dibuang, tidak ada pesanan yang dibuat
@@ -61,7 +97,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($metode_pengambilan, ['Self Pickup', 'Diantar'], true)) {
         $error = 'Pilih metode pengambilan.';
     } elseif ($metode_pengambilan === 'Diantar' && $alamat === '') {
-        $error = 'Alamat wajib diisi untuk pengantaran.';
+        $error = 'Alamat pengantaran wajib diisi.';
+    } elseif ($metode_pengambilan === 'Diantar' && strlen($alamat) > 255) {
+        $error = 'Alamat pengantaran maksimal 255 karakter.';
     } elseif (!in_array($metode_pembayaran, ['Qris', 'Tunai'], true)) {
         $error = 'Pilih metode pembayaran.';
     } elseif ($metode_pembayaran === 'Qris' && !in_array($waktu_bayar, ['Sekarang', 'Saat Pengambilan'], true)) {
@@ -75,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$customer['id_customer']]);
         $pending = (int) $stmt->fetchColumn();
         if ($pending >= MAX_PENDING_ORDERS_PER_PHONE) {
-            $error = "Kamu masih punya {$pending} pesanan yang menunggu konfirmasi. Tunggu sampai dikonfirmasi, atau batalkan lewat menu Cek Pesanan, lalu buat pesanan baru.";
+            $error = "Anda memiliki {$pending} pesanan yang menunggu konfirmasi. Tunggu konfirmasi atau batalkan pesanan yang masih dapat dibatalkan.";
         }
     }
 
@@ -90,8 +128,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($status_po !== 'Buka') {
                 $pdo->rollBack();
-                $error = 'PO baru saja ditutup, pesananmu belum dibuat.';
+                $error = 'Pre-order telah ditutup. Pesanan belum dibuat.';
             } else {
+                // Cek lagi batas per pelanggan setelah mengambil lock checkout.
+                $stmt = $pdo->prepare("SELECT COUNT(*) FROM orders WHERE id_customer = ? AND status_order = 'Menunggu Konfirmasi'");
+                $stmt->execute([$customer['id_customer']]);
+                if ((int) $stmt->fetchColumn() >= MAX_PENDING_ORDERS_PER_PHONE) {
+                    $pdo->rollBack();
+                    $_SESSION['sl_flash_error'] = 'Tunggu konfirmasi pesanan sebelumnya atau batalkan pesanan yang belum dibayar.';
+                    header('Location: katalog.php');
+                    exit;
+                }
                 // Cek ulang kuota di database, bukan dari angka yang tampil di layar
                 $kuota = get_kuota_info($pdo);
 
@@ -140,12 +187,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $pdo->commit();
 
-                // Pesanan selesai dibuat: bersihkan keranjang & sesi pembeli supaya pesanan
-                // berikutnya mulai dari awal. Nama + WA disimpan hanya untuk prefill form.
-                $_SESSION['sl_prefill'] = ['nama' => $customer['nama'], 'no_telp' => $customer['no_telp']];
-                unset($_SESSION['sl_cart'], $_SESSION['sl_customer']);
-                $_SESSION['sl_last_order'] = $id_order;
-                $_SESSION['sl_orders'][]   = $id_order;
+                // Pesanan selesai dibuat: kosongkan keranjang saja. Akun tetap dikenali.
+                unset($_SESSION['sl_cart']);
+                $_SESSION['sl_checkout_completed'] = $id_order;
 
                 header('Location: pesanan-berhasil.php?id=' . urlencode($id_order));
                 exit;
@@ -154,7 +198,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            $error = 'Gagal membuat pesanan. Silakan coba lagi.';
+            error_log('Sweet Lissa checkout: ' . $e->getMessage());
+            $error = 'Pesanan belum dibuat karena gangguan sistem. Coba lagi nanti.';
         }
     }
 }
@@ -176,7 +221,7 @@ require __DIR__ . '/customer/includes/header.php';
                 <h3 style="font-size:16px;margin-bottom:4px;">Data Pemesan</h3>
                 <p style="margin:0;color:var(--cocoa-soft);font-size:14px;"><?= h($customer['nama']) ?> · <?= h($customer['no_telp']) ?></p>
             </div>
-            <a href="pesan.php?edit=1" class="btn btn-outline btn-sm">Edit</a>
+            <a href="profil.php?kembali=checkout" class="btn btn-outline btn-sm">Ubah Nama</a>
         </div>
 
         <div class="card" style="margin-bottom:20px;">
@@ -204,68 +249,67 @@ require __DIR__ . '/customer/includes/header.php';
             </table>
         </div>
 
-        <form method="POST" id="checkout-form">
+        <form method="POST" id="checkout-form" novalidate>
+            <input type="hidden" name="csrf" value="<?= h(customer_csrf()) ?>">
             <div class="card" style="margin-bottom:20px;">
-                <h3 style="font-size:16px;margin-bottom:14px;">Pengambilan</h3>
+                <h3 style="font-size:16px;margin-bottom:14px;">Pilih Cara Pengambilan</h3>
                 <div class="option-list">
                     <label class="option">
-                        <input type="radio" name="metode_pengambilan" value="Self Pickup" checked>
+                        <input type="radio" name="metode_pengambilan" value="Self Pickup" <?= $selected_pickup === 'Self Pickup' ? 'checked' : '' ?>>
                         <span class="option-body">
-                            <strong>Self Pickup</strong>
-                            <small>Ambil sendiri, tidak perlu isi alamat.</small>
+                            <strong>Ambil Sendiri (Self Pickup)</strong>
                         </span>
                     </label>
                     <label class="option">
-                        <input type="radio" name="metode_pengambilan" value="Diantar">
+                        <input type="radio" name="metode_pengambilan" value="Diantar" <?= $selected_pickup === 'Diantar' ? 'checked' : '' ?>>
                         <span class="option-body">
                             <strong>Diantar</strong>
-                            <small>Pesanan diantar ke alamatmu.</small>
                         </span>
                     </label>
                 </div>
-                <div id="alamat-box" class="option-extra" hidden>
+                <div id="alamat-box" class="option-extra" <?= $selected_pickup === 'Diantar' ? '' : 'hidden' ?>>
                     <div class="form-field" style="margin-bottom:8px;">
                         <label for="alamat">Alamat Pengantaran</label>
-                        <textarea id="alamat" name="alamat_pengantaran" rows="3" placeholder="Tulis alamat lengkap"></textarea>
+                        <textarea id="alamat" name="alamat_pengantaran" rows="3" maxlength="255"><?= h($alamat_prefill) ?></textarea>
                     </div>
-                    <p class="option-hint"><?= h(delivery_area_text()) ?> <?= h(delivery_check_text()) ?></p>
+                    <p class="option-hint"><?= h(delivery_area_text()) ?> Alamat dikonfirmasi oleh Sweet Lissa.</p>
                 </div>
             </div>
 
             <div class="card" style="margin-bottom:24px;">
-                <h3 style="font-size:16px;margin-bottom:14px;">Pembayaran</h3>
+                <h3 style="font-size:16px;margin-bottom:14px;">Pilih Pembayaran</h3>
                 <div class="option-list">
                     <label class="option">
-                        <input type="radio" name="metode_pembayaran" value="Qris" checked>
+                        <input type="radio" name="metode_pembayaran" value="Qris" <?= $selected_payment === 'Qris' ? 'checked' : '' ?>>
                         <span class="option-body">
                             <strong>QRIS</strong>
-                            <small>Bayar lewat scan QRIS.</small>
                         </span>
                     </label>
-                    <div id="qris-box" class="option-sub">
+                    <div id="qris-box" class="option-sub" <?= $selected_payment === 'Qris' ? '' : 'hidden' ?>>
                         <label class="option option-compact">
-                            <input type="radio" name="waktu_bayar" value="Sekarang" checked>
-                            <span class="option-body"><strong>Bayar Sekarang</strong></span>
+                            <input type="radio" name="waktu_bayar" value="Sekarang" <?= $selected_timing === 'Sekarang' ? 'checked' : '' ?>>
+                            <span class="option-body"><strong>Bayar Sekarang</strong><small>Bayar dan laporkan dalam <?= (int) QRIS_PAY_WINDOW_MINUTES ?> menit setelah pesanan dibuat.</small></span>
                         </label>
                         <label class="option option-compact">
-                            <input type="radio" name="waktu_bayar" value="Saat Pengambilan">
-                            <span class="option-body"><strong>Bayar Saat Pengambilan</strong></span>
+                            <input type="radio" name="waktu_bayar" value="Saat Pengambilan" <?= $selected_timing === 'Saat Pengambilan' ? 'checked' : '' ?>>
+                            <span class="option-body"><strong>Bayar Saat Serah Terima</strong></span>
                         </label>
                     </div>
                     <label class="option">
-                        <input type="radio" name="metode_pembayaran" value="Tunai">
+                        <input type="radio" name="metode_pembayaran" value="Tunai" <?= $selected_payment === 'Tunai' ? 'checked' : '' ?>>
                         <span class="option-body">
                             <strong>Tunai</strong>
-                            <small>Dibayar saat pengambilan atau penerimaan cookies.</small>
+                            <small>Bayar saat pesanan diterima.</small>
                         </span>
                     </label>
                 </div>
             </div>
 
-            <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Buat Pesanan</button>
+            <button type="submit" id="create-order-btn" class="btn btn-primary" style="width:100%;justify-content:center;">Buat Pesanan</button>
         </form>
 
         <form method="POST" class="cancel-form" style="margin-top:12px;" onsubmit="return confirm('Batalkan checkout? Pilihan pesananmu akan dihapus.');">
+            <input type="hidden" name="csrf" value="<?= h(customer_csrf()) ?>">
             <input type="hidden" name="action" value="batal_checkout">
             <button type="submit" class="btn btn-text-danger">Batalkan Checkout</button>
         </form>
@@ -284,6 +328,8 @@ require __DIR__ . '/customer/includes/header.php';
 
                 var qris = form.metode_pembayaran.value === 'Qris';
                 qrisBox.hidden = !qris;
+                document.getElementById('create-order-btn').textContent =
+                    qris && form.waktu_bayar.value === 'Sekarang' ? 'Buat Pesanan & Lanjut Bayar' : 'Buat Pesanan';
             }
             form.addEventListener('change', sync);
             sync();

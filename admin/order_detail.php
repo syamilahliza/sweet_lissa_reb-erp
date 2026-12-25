@@ -11,8 +11,10 @@ $id_order = $_GET['id'] ?? '';
 // Status Lunas HANYA diset admin, setelah memastikan dana benar-benar masuk.
 // Klaim yang tidak valid ditangani manual: hubungi customer lewat WhatsApp, atau batalkan pesanan.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tandai_lunas') {
-    $stmt = $pdo->prepare("UPDATE orders SET status_pembayaran = 'Lunas' WHERE id_order = ? AND status_order != 'Dibatalkan'");
-    $stmt->execute([$id_order]);
+    $payment_success = admin_mark_paid($pdo, $id_order);
+    $payment_feedback = $payment_success
+        ? 'Pembayaran ditandai lunas.'
+        : 'Pembayaran tidak dapat ditandai lunas. Periksa status terbaru.';
 }
 
 $stmt = $pdo->prepare(
@@ -46,16 +48,17 @@ require __DIR__ . '/includes/header.php';
 
 <a href="orders.php" class="back-link">&larr; Kembali ke Daftar Pesanan</a>
 
+<?php if (isset($payment_feedback)): ?><div class="alert <?= $payment_success ? 'alert-success' : 'alert-error' ?>"><?= h($payment_feedback) ?></div><?php endif; ?>
 <div class="card">
     <h2>Pesanan <?= h($order['id_order']) ?></h2>
     <table class="detail-table">
-        <tr><th>Customer</th><td><?= h($order['nama_customer']) ?></td></tr>
+        <tr><th>Pelanggan</th><td><?= h($order['nama_customer']) ?></td></tr>
         <tr><th>WhatsApp</th><td>
             <?= h($order['no_telp']) ?>
             <a class="btn-small" style="margin-left:10px;" target="_blank" rel="noopener"
                href="https://wa.me/<?= h(normalize_phone($order['no_telp'])) ?>?text=<?= h(rawurlencode('Halo ' . $order['nama_customer'] . ', ini Sweet Lissa. Terkait pesanan ' . $order['id_order'] . ': ')) ?>">Hubungi via WhatsApp</a>
         </td></tr>
-        <tr><th>Tanggal Order</th><td><?= h(format_tanggal($order['tgl_order'])) ?></td></tr>
+        <tr><th>Tanggal Pesanan</th><td><?= h(format_tanggal($order['tgl_order'])) ?></td></tr>
         <tr><th>Metode Pengambilan</th><td><?= h($order['metode_pengambilan']) ?></td></tr>
         <?php if ($order['metode_pengambilan'] === 'Diantar'): ?>
             <tr><th>Alamat</th><td><?= h($order['alamat_pengantaran']) ?></td></tr>
@@ -71,7 +74,7 @@ require __DIR__ . '/includes/header.php';
         </tr>
         <tr><th>Status Pembayaran</th><td>
             <?= h($order['status_pembayaran']) ?>
-            <?php if ($order['status_pembayaran'] !== 'Lunas' && $order['status_order'] !== 'Dibatalkan'): ?>
+            <?php if (admin_can_mark_paid($order)): ?>
             <form method="POST" class="inline" style="margin-left:10px;" onsubmit="return confirm('Pastikan pembayaran benar-benar sudah masuk (mutasi rekening atau uang tunai diterima). Tandai Lunas?');">
                 <input type="hidden" name="action" value="tandai_lunas">
                 <button type="submit" class="btn-small btn-confirm">Tandai Lunas</button>
@@ -89,6 +92,9 @@ require __DIR__ . '/includes/header.php';
                 </span>
             </td>
         </tr>
+        <?php if (!in_array($order['status_order'], ['Selesai','Dibatalkan'], true)): ?>
+        <tr><th>Tindakan</th><td><?php $o = $order; require __DIR__ . '/includes/order_actions.php'; ?></td></tr>
+        <?php endif; ?>
     </table>
 </div>
 

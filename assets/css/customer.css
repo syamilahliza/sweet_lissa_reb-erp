@@ -678,3 +678,32 @@ section.tight { padding: 40px 0; }
     .order-bar-info { flex: 1; min-width: 0; }
     .order-bar .btn { white-space: nowrap; padding: 13px 18px; }
 }
+
+/* Customer account & order history — existing Sweet Lissa design tokens. */
+.account-card { max-width: 460px; margin: 0 auto; }
+.account-help { color: var(--cocoa-soft); font-size: 14px; margin: 0 0 18px; }
+.account-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+.account-tabs a { flex: 1 1 120px; padding: 10px 12px; border: 1px solid var(--line); text-align: center; border-radius: 999px; color: var(--cocoa-soft); font-size: 13px; font-weight: 600; }
+.account-tabs a.active { background: var(--sage-soft); border-color: var(--sage); color: var(--cocoa); }
+.account-link { color: var(--toffee-dark); text-decoration: underline; }
+.remember-device { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; cursor: pointer; }
+.remember-device input { accent-color: var(--toffee-dark); flex-shrink: 0; }
+.account-address { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-card { margin: 0 0 14px; }
+.history-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.history-items { border-block: 1px solid var(--line); padding: 10px 0; margin: 12px 0; color: var(--cocoa-soft); font-size: 14px; }
+.history-items div { margin: 3px 0; }
+@media (min-width: 861px) and (max-width: 1120px) {
+    .navbar .nav-links { gap: 13px; font-size: 13px; }
+    .navbar .nav-links .btn { padding: 9px 14px; }
+    .navbar .brand { white-space: nowrap; }
+}
+@media (max-width: 860px) {
+    .nav-links { max-height: calc(100dvh - 76px); overflow-y: auto; }
+}
+
+/* Keep the request action separate from the activation form. */
+.recovery-request { width: 100%; justify-content: center; margin-bottom: 10px; }
+.pin-input { position: relative; }
+.pin-input input { padding-right: 108px; }
+.pin-toggle { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); border: 0; background: transparent; color: var(--toffee-dark); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; padding: 6px; }

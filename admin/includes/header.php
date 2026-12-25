@@ -42,6 +42,11 @@
                 Pesanan
             </a>
 
+            <a href="customer_access.php" class="<?= ($active_menu ?? '') === 'customer_access' ? 'active' : '' ?>">
+                <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+                Akses Pelanggan
+            </a>
+
             <span class="nav-group-label">Laporan</span>
             <a href="reports.php" class="<?= ($active_menu ?? '') === 'reports' ? 'active' : '' ?>">
                 <svg class="nav-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>

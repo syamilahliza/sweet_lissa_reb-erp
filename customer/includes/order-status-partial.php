@@ -18,7 +18,7 @@ $cancel_hidden = $cancel_hidden ?? [];
         </div>
         <span id="status-pill" class="status-pill <?= h($info['status_class']) ?>"><?= h($info['status_order']) ?></span>
     </div>
-    <p id="status-message" aria-live="polite" style="color:var(--cocoa-soft);font-size:14px;margin:0;"><?= h($info['message']) ?></p>
+    <p id="status-message" aria-live="polite" style="color:var(--cocoa-soft);font-size:14px;margin:0;" <?= $info['message'] === '' ? 'hidden' : '' ?>><?= h($info['message']) ?></p>
 
     <div class="pay-block" id="pay-block" <?= $info['pay_label'] === '' ? 'hidden' : '' ?>>
         <span id="pay-pill" class="status-pill <?= h($info['pay_class']) ?>"><?= h($info['pay_label']) ?></span>
@@ -27,27 +27,26 @@ $cancel_hidden = $cancel_hidden ?? [];
 </div>
 
 <div id="qris-card" class="card" style="margin-bottom:20px;text-align:center;<?= $info['show_qris'] ? '' : 'display:none;' ?>">
-    <h3 style="font-size:16px;margin-bottom:12px;">Scan QRIS untuk Bayar Sekarang</h3>
+    <h3 style="font-size:16px;margin-bottom:12px;">Pembayaran QRIS</h3>
     <?php if (is_file(__DIR__ . '/../../' . QRIS_IMAGE)): ?>
         <img src="<?= h(QRIS_IMAGE) ?>?v=<?= (int) @filemtime(__DIR__ . '/../../' . QRIS_IMAGE) ?>" alt="QRIS Sweet Lissa"
              style="display:block;width:100%;max-width:280px;margin:0 auto 14px;border-radius:16px;border:1px solid var(--line);background:#fff;">
     <?php else: ?>
-        <div style="background:#fff;border:1.5px dashed var(--line);border-radius:16px;padding:24px;max-width:260px;margin:0 auto 14px;">
-            <div style="font-size:64px;">🔳</div>
-            <p style="font-size:12.5px;color:var(--cocoa-soft);margin-top:8px;">QRIS Sweet Lissa (placeholder, simpan file QR asli di <?= h(QRIS_IMAGE) ?>)</p>
-        </div>
+        <p style="font-size:14px;color:var(--cocoa-soft);margin:0 0 12px;">Kode QRIS belum tersedia. Hubungi Sweet Lissa untuk informasi pembayaran.</p>
+        <a href="<?= h(whatsapp_link('Halo Sweet Lissa, saya ingin meminta informasi pembayaran untuk pesanan ' . $order['id_order'] . '.')) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="margin-bottom:14px;">Hubungi Sweet Lissa</a>
     <?php endif; ?>
     <p class="pay-deadline">Batas pembayaran: pukul <b id="pay-deadline"><?= h($info['pay_deadline'] ?? '') ?></b></p>
     <p class="pay-countdown" id="pay-countdown" <?= $info['pay_seconds_left'] === null ? 'hidden' : '' ?>>Sisa waktu: <b id="pay-countdown-time">--:--</b></p>
     <p style="font-weight:700;font-size:18px;color:var(--toffee-dark);">Total: <?= format_rupiah($order['total_bayar']) ?></p>
-    <p style="font-size:13px;color:var(--cocoa-soft);">Masukkan nominal secara manual sesuai total pesanan di aplikasi pembayaranmu.</p>
+    <?php if (is_file(__DIR__ . '/../../' . QRIS_IMAGE)): ?><p style="font-size:13px;color:var(--cocoa-soft);">Pindai QRIS dan bayar sesuai total pesanan.</p><?php endif; ?>
     <form method="POST" action="<?= h($cancel_action) ?>" style="margin-top:16px;">
+        <input type="hidden" name="csrf" value="<?= h(customer_csrf()) ?>">
         <input type="hidden" name="id_order" value="<?= h($order['id_order']) ?>">
         <input type="hidden" name="action" value="lapor_bayar">
         <?php foreach ($cancel_hidden as $name => $value): ?>
             <input type="hidden" name="<?= h($name) ?>" value="<?= h($value) ?>">
         <?php endforeach; ?>
-        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Saya sudah bayar</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Saya Sudah Bayar</button>
     </form>
 </div>
 
@@ -82,6 +81,7 @@ $cancel_hidden = $cancel_hidden ?? [];
 
 <?php if ($show_cancel): ?>
     <form method="POST" action="<?= h($cancel_action) ?>" class="cancel-form" onsubmit="return confirm('Batalkan pesanan ini?');">
+        <input type="hidden" name="csrf" value="<?= h(customer_csrf()) ?>">
         <input type="hidden" name="id_order" value="<?= h($order['id_order']) ?>">
         <input type="hidden" name="action" value="batalkan">
         <?php foreach ($cancel_hidden as $name => $value): ?>
@@ -125,18 +125,30 @@ $cancel_hidden = $cancel_hidden ?? [];
 
     function refresh() {
         return fetch(url, { cache: 'no-store' })
-            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (r) {
+                if (r.status === 401 || r.status === 404) {
+                    location.replace('cek-pesanan.php');
+                    return null;
+                }
+                return r.ok ? r.json() : null;
+            })
             .then(function (d) {
                 if (!d || d.error) return;
                 el.pill.textContent = d.status_order;
                 el.pill.className = 'status-pill ' + d.status_class;
                 el.msg.textContent = d.message;
+                el.msg.hidden = d.message === '';
 
                 el.payBlock.hidden = d.pay_label === '';
                 el.payPill.textContent = d.pay_label;
                 el.payPill.className = 'status-pill ' + d.pay_class;
                 el.payHint.textContent = d.pay_hint;
                 el.payHint.hidden = d.pay_hint === '';
+
+                var paymentFeedback = document.getElementById('payment-report-feedback');
+                if (paymentFeedback && (d.status_pembayaran !== 'Menunggu Verifikasi' || d.status_order !== 'Menunggu Konfirmasi')) {
+                    paymentFeedback.hidden = true;
+                }
 
                 el.qris.style.display = d.show_qris ? '' : 'none';
                 if (d.pay_deadline) el.deadline.textContent = d.pay_deadline;

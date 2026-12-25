@@ -14,14 +14,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
 
     if ($mode === 'tutup') {
         $pdo->exec("UPDATE pengaturan_po SET status_po = 'Tutup' WHERE id = 1");
-        $success = 'PO ditutup. Produksi mengikuti jumlah pesanan yang sudah masuk.';
+        $success = 'Pre-order ditutup.';
     } elseif ($mode === 'baru') {
         $pdo->exec("UPDATE pengaturan_po SET status_po = 'Buka', periode_mulai = NOW() WHERE id = 1");
-        $success = 'PO baru dibuka. Periode baru dimulai, kuota terpakai kembali ke 0.';
+        $success = 'Periode pre-order baru dibuka.';
     } elseif ($mode === 'lanjut') {
         $k = get_kuota_info($pdo);
         if ($k['sisa'] <= 0) {
-            $error = 'Kuota periode ini masih penuh, PO tidak bisa dilanjutkan. Mulai PO baru atau tambah total kuota di menu Kuota PO.';
+            $error = 'Kuota periode ini telah terpenuhi. Tambah kuota atau mulai periode baru.';
         } else {
             $pdo->exec("UPDATE pengaturan_po SET status_po = 'Buka' WHERE id = 1");
             $success = "PO dilanjutkan. Sisa kuota {$k['sisa']} pcs.";
@@ -49,13 +49,16 @@ $perlu_verifikasi = (int) $pdo->query("SELECT COUNT(*) FROM orders WHERE status_
 require __DIR__ . '/includes/header.php';
 ?>
 
-<?php $masalah_db = migration_problems($pdo); ?>
-<?php if ($masalah_db): ?>
+<?php $masalah_db = migration_problems($pdo); $masalah_akun = customer_account_migration_problem($pdo); ?>
+<?php if ($masalah_akun !== ''): ?>
     <div class="alert alert-error">
-        <b>Database belum sepenuhnya dimigrasi.</b>
-        <ul style="margin:8px 0 0 18px;padding:0;">
-            <?php foreach ($masalah_db as $m): ?><li><?= h($m) ?></li><?php endforeach; ?>
-        </ul>
+        Akses pelanggan belum siap. <?= $masalah_akun === 'unknown' ? 'Struktur database tidak dapat diperiksa.' : 'Jalankan database/' . h($masalah_akun) . ' untuk memperbarui akun pelanggan.' ?>
+    </div>
+<?php endif; ?>
+<?php if ($masalah_db): ?>
+    <?php error_log('Sweet Lissa: ' . implode(' | ', $masalah_db)); ?>
+    <div class="alert alert-error">
+        Sebagian fungsi belum siap digunakan. Hubungi pengelola sistem sebelum menerima pesanan.
     </div>
 <?php endif; ?>
 <?php if ($success): ?><div class="alert alert-success"><?= h($success) ?></div><?php endif; ?>
@@ -67,7 +70,7 @@ require __DIR__ . '/includes/header.php';
         Status saat ini:
         <span class="badge <?= $status_po === 'Buka' ? 'badge-active' : 'badge-inactive' ?>"><?= h($status_po) ?></span>
     </p>
-    <p class="text-muted">Tombol "Pesan Sekarang" di Beranda customer mengikuti status ini secara otomatis. PO ditutup otomatis saat kuota penuh.</p>
+    <p class="text-muted">Pre-order ditutup otomatis saat kuota terpenuhi.</p>
     <?php if ($status_po === 'Buka'): ?>
         <form method="POST">
             <input type="hidden" name="action" value="toggle_po">
@@ -76,7 +79,7 @@ require __DIR__ . '/includes/header.php';
         </form>
     <?php else: ?>
         <?php if ($kuota['terpakai'] > 0 && $kuota['sisa'] <= 0): ?>
-            <p class="text-muted"><b>PO ditutup karena kuota <?= (int) $kuota['total'] ?> pcs sudah terpenuhi.</b> Jika ada pesanan batal, sisa kuota akan muncul dan PO bisa dilanjutkan.</p>
+            <p class="text-muted"><b>Kuota <?= (int) $kuota['total'] ?> pcs telah terpenuhi.</b></p>
         <?php endif; ?>
         <div class="po-actions">
             <?php if ($kuota['terpakai'] > 0 && $kuota['sisa'] > 0): ?>
@@ -113,7 +116,7 @@ require __DIR__ . '/includes/header.php';
     </div>
     <div class="card stat-box">
         <span class="stat-icon stat-icon-rose">🔔</span>
-        <span class="stat-label">Pembayaran Perlu Dicek</span>
+        <span class="stat-label">Verifikasi Pembayaran</span>
         <span class="stat-value" data-stat="verifikasi"><?= $perlu_verifikasi ?></span>
     </div>
     <div class="card stat-box">
